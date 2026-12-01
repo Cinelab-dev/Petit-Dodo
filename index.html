@@ -407,6 +407,15 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 .recent .rday{font-size:12px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin:4px 2px 2px}
 .recent .rday:not(:first-child){margin-top:12px}
 .recent .ic.dot2{width:40px;height:40px;flex:0 0 40px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:0}
+
+.cloudb{position:absolute;right:-4px;bottom:2px;z-index:3;width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--surface);color:var(--faint);box-shadow:0 0 0 3px var(--bg),0 4px 12px rgba(80,60,160,.15);transition:color .3s ease}
+.cloudb.ok{color:var(--ok)}
+.cloudb.sync{color:var(--accent)}
+.cloudb.sync svg{animation:cloudPulse 1.2s ease-in-out infinite}
+.cloudb.sync .arr{animation:cloudUp 1s ease-in-out infinite}
+.cloudb.off{color:var(--faint);background:var(--surface2)}
+@keyframes cloudPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
+@keyframes cloudUp{0%{transform:translateY(2px);opacity:.3}50%{opacity:1}100%{transform:translateY(-2px);opacity:.3}}
 /* petit lion */
 .hdr>div:first-child{flex:1;min-width:0}
 .mascot{position:relative;z-index:2;width:78px;height:78px;flex:0 0 78px;margin:-10px -4px 0 0;background:none;border:0;padding:0;-webkit-tap-highlight-color:transparent}
@@ -619,16 +628,43 @@ function localLoad() {
 function localSave() { try { localStorage.setItem(LS_KEY, JSON.stringify({ days: Object.fromEntries(S.days), measures: Object.fromEntries(S.measures), config: S.config })); } catch (e) {} }
 
 // Petite couche qui donne à Firestore la même forme que le reste du code attend
+S.sync = { on: false, pending: 0, online: navigator.onLine !== false, flash: 0 };
+function syncTrack(p) {
+  S.sync.pending++; updSync();
+  return Promise.resolve(p).finally(() => { S.sync.pending = Math.max(0, S.sync.pending - 1); S.sync.flash = Date.now(); updSync(); setTimeout(updSync, 1700); });
+}
+function syncSeen(meta) { if (meta && !meta.fromCache && S.loaded) { S.sync.flash = Date.now(); updSync(); setTimeout(updSync, 1700); } }
+function syncState() {
+  if (!S.sync.on || !DB) return null;
+  if (!S.sync.online) return 'off';
+  if (S.sync.pending > 0 || Date.now() - S.sync.flash < 1500) return 'sync';
+  return 'ok';
+}
+const CLOUD_P = '<path d="M7 18.5h10.2a4.3 4.3 0 0 0 .6-8.55A6.2 6.2 0 0 0 5.9 9.6a4.5 4.5 0 0 0 1.1 8.9z"/>';
+function cloudBadge() {
+  const st = syncState(); if (!st) return '';
+  const inner = st === 'off' ? '<path d="M4 4l16 16"/>' : st === 'sync' ? '<g class="arr"><path d="M12 16.2v-5.4M9.7 13l2.3-2.3 2.3 2.3"/></g>' : '<path d="M9.4 14.2l1.9 1.9 3.4-3.6"/>';
+  const lab = st === 'off' ? 'Hors ligne : les saisies sont gardées sur le téléphone et partiront au retour du réseau' : st === 'sync' ? 'Synchronisation en cours' : 'Tout est synchronisé avec l’autre téléphone';
+  return `<button class="cloudb ${st}" data-act="sync-info" aria-label="${lab}" title="${lab}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${CLOUD_P}${inner}</svg></button>`;
+}
+function updSync() {
+  const el = document.querySelector('.cloudb'), st = syncState();
+  if (!el || !st || el.classList.contains(st)) return;
+  el.outerHTML = cloudBadge();
+}
+addEventListener('online', () => { S.sync.online = true; updSync(); });
+addEventListener('offline', () => { S.sync.online = false; updSync(); });
 function makeDb(fs, m) {
+  S.sync.on = true;
   const snapDoc = s => ({ id: s.id, exists: s.exists(), data: () => s.data(), metadata: s.metadata });
   const wrapQuery = q => ({
-    onSnapshot: (next, err) => m.onSnapshot(q, s => next({ docs: s.docs.map(snapDoc), size: s.size, empty: s.empty, metadata: s.metadata }), err),
+    onSnapshot: (next, err) => m.onSnapshot(q, { includeMetadataChanges: false }, s => { syncSeen(s.metadata); next({ docs: s.docs.map(snapDoc), size: s.size, empty: s.empty, metadata: s.metadata }); }, err),
     get: () => m.getDocs(q).then(s => ({ docs: s.docs.map(snapDoc), size: s.size, empty: s.empty, metadata: s.metadata }))
   });
   return {
     doc(path) {
       const r = m.doc(fs, path);
-      return { get: () => m.getDoc(r).then(snapDoc), set: d => m.setDoc(r, d), merge: d => m.setDoc(r, d, { merge: true }), delete: () => m.deleteDoc(r), onSnapshot: (n, e) => m.onSnapshot(r, s => n(snapDoc(s)), e) };
+      return { get: () => m.getDoc(r).then(snapDoc), set: d => syncTrack(m.setDoc(r, d)), merge: d => syncTrack(m.setDoc(r, d, { merge: true })), delete: () => syncTrack(m.deleteDoc(r)), onSnapshot: (n, e) => m.onSnapshot(r, s => n(snapDoc(s)), e) };
     },
     collection(path) {
       const c = m.collection(fs, path), w = wrapQuery(c);
@@ -1720,7 +1756,7 @@ function header() {
   return `<header class="hdr2">
     ${side(h ? numFr(h.height, 1).replace(/,0$/, '') + ' cm' : '—', 'Taille')}
     <div class="pwrap"><button class="photo" data-act="photo" aria-label="${c.photo ? 'Changer la photo' : 'Ajouter une photo'}">${photo}</button>
-      <span class="badge" aria-hidden="true">${night ? SKY_MOON : SKY_SUN}</span>${lionCorner(now)}</div>
+      <span class="badge" aria-hidden="true">${night ? SKY_MOON : SKY_SUN}</span>${cloudBadge()}${lionCorner(now)}</div>
     ${side(w ? numFr(w.kg, 3) + ' kg' : '—', 'Poids')}
     <div class="hname"><h1>${title}</h1><p>${sub}</p></div>
     <input type="file" id="photoIn" accept="image/*" hidden></header>`;
@@ -2129,7 +2165,7 @@ function viewSettings() {
   h += notifCard();
   h += `<div class="sec-title"><h3>Partage</h3></div><div class="card">${sync}</div>`;
   h += `<div class="sec-title"><h3>Sauvegarde</h3></div><div class="card"><p class="small muted" style="margin-bottom:10px">Télécharge une sauvegarde de toutes les données (fichier .json), ou restaure-en une.</p><div class="row"><button class="btn" data-act="export-file">Télécharger la sauvegarde</button><button class="btn" data-act="import">Restaurer</button></div><button class="btn block" data-act="import-napper" style="margin-top:8px">Importer un export Napper (CSV)</button></div>`;
-  h += `<p class="foot">Petit Dodo v2.4.2 · DevLabs - A. Giraud<br>Estimations indicatives, elles ne remplacent pas l'avis d'un professionnel de santé.</p>`;
+  h += `<p class="foot">Petit Dodo v2.5 · DevLabs - A. Giraud<br>Estimations indicatives, elles ne remplacent pas l'avis d'un professionnel de santé.</p>`;
   return h;
 }
 
@@ -2408,6 +2444,7 @@ async function act(a, el) {
     case 'notif-test': try { await ntfySend(ncfg().topic, null, null, 'Petit Dodo', 'Ça marche ! Les rappels de Petit Dodo arriveront ici 🎉', 'tada'); toast('Notification envoyée'); } catch (e) { toast('Envoi impossible : vérifie la connexion.'); } break;
     case 'notif-lead': { const v = Number(el.dataset.v); await saveNotifCfg(v ? { nap: true, lead: v } : { nap: false }); break; }
     case 'notif-zymad': { const v = el.dataset.v; await saveNotifCfg(v === 'off' ? { zymad: false } : { zymad: true, zymadAt: v }); break; }
+    case 'sync-info': { const st = syncState(); toast(st === 'off' ? 'Hors ligne : tout est gardé sur le téléphone et partira dès le retour du réseau.' : st === 'sync' ? 'Synchronisation en cours…' : 'Tout est synchronisé avec l’autre téléphone ✓'); break; }
     case 'photo': { const i = document.getElementById('photoIn'); if (i) i.click(); break; }
     case 'lion': el.classList.remove('hop'); void el.offsetWidth; el.classList.add('hop'); break;
     case 'anim': S.anim = el.dataset.v; try { localStorage.setItem('petitdodo.anim', S.anim); } catch (e) {} S.settingsDirty = false; render(); break;
