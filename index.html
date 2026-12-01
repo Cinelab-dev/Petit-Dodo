@@ -374,6 +374,36 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 [data-anim="off"] .zz{display:none}
 
 
+
+/* v2.4 en-tête photo + tuiles */
+.hdr2{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:6px 10px;margin:10px 0 16px;text-align:center}
+.hstat{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0}
+.hstat b{font-family:'Fredoka','Nunito',sans-serif;font-weight:600;font-size:21px}
+.hstat span{font-size:12.5px;font-weight:700;color:var(--muted)}
+.pwrap{position:relative;width:128px;height:128px}
+.photo{width:128px;height:128px;border-radius:50%;overflow:hidden;display:block;background:var(--surface);box-shadow:0 0 0 4px var(--surface),0 10px 26px rgba(80,60,160,.18)}
+.photo img{width:100%;height:100%;object-fit:cover;display:block}
+.photo .ph{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;color:var(--accent);font-weight:800}
+.photo .ph small{font-size:12px}
+.pwrap .badge{position:absolute;top:-2px;right:-6px;width:40px;height:40px;border-radius:50%;background:var(--bottle-soft);color:var(--bottle);display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 3px var(--bg)}
+[data-theme="night"] .pwrap .badge{background:var(--surface2);color:#FFD77E}
+.pwrap .badge svg{width:24px;height:24px}
+.pwrap .mascot{position:absolute;left:-40px;bottom:-14px;width:62px;height:62px;margin:0}
+.hname{grid-column:1/-1}
+.hname h1{font-size:30px}
+.hname p{font-size:13.5px;font-weight:700;color:var(--muted);margin-top:2px}
+.trow{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding:0 18px;padding:12px 2px 22px;margin:0 -18px 4px;padding-left:18px;padding-right:18px;scrollbar-width:none}
+.trow::-webkit-scrollbar{display:none}
+.tcard{position:relative;flex:0 0 112px;scroll-snap-align:start;background:var(--surface);border-radius:26px;padding:14px 8px 26px;display:flex;flex-direction:column;align-items:center;gap:4px;box-shadow:var(--shadow);text-align:center}
+.tcard b{font-size:14.5px}
+.tcard small{font-size:11.5px;font-weight:700;color:var(--muted);line-height:1.25;min-height:2.5em}
+.tcard .ti{width:50px;height:50px;border-radius:50%;display:flex;align-items:center;justify-content:center;margin-bottom:2px}
+.tcard .tn{position:absolute;top:-8px;right:-4px;min-width:26px;height:26px;padding:0 6px;border-radius:999px;font-size:13px;font-weight:800;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 3px var(--bg)}
+.tcard .tp{position:absolute;bottom:-14px;left:50%;transform:translateX(-50%);width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 4px var(--bg)}
+.tcard:active{transform:scale(.97)}
+.recent .rday{font-size:12px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin:4px 2px 2px}
+.recent .rday:not(:first-child){margin-top:12px}
+.recent .ic.dot2{width:40px;height:40px;flex:0 0 40px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:0}
 /* petit lion */
 .hdr>div:first-child{flex:1;min-width:0}
 .mascot{position:relative;z-index:2;width:78px;height:78px;flex:0 0 78px;margin:-10px -4px 0 0;background:none;border:0;padding:0;-webkit-tap-highlight-color:transparent}
@@ -1563,22 +1593,6 @@ const ico = (n, s) => `<svg width="${s || 22}" height="${s || 22}" viewBox="0 0 
 const TYPE_ICON = { sleep: 'moon', feed: 'drop', bottle: 'bottle', diaper: 'diaper', note: 'note', bath: 'bath', med: 'pill', growth: 'scale', temp: 'thermo', visit: 'visit' };
 const cap1 = x => x ? x.charAt(0).toUpperCase() + x.slice(1) : x;
 
-function header() {
-  const c = cfg(), a = ageText(), night = resolvedTheme() === 'night', on = ongoing('sleep');
-  const now = Date.now();
-  let date = cap1(new Date(now).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }));
-  if (on && isNight(on)) {
-    const a0 = new Date(on.start), a1 = new Date(on.start + DAY);
-    if (a0.getHours() >= 12) date = 'Nuit du ' + a0.getDate() + ' au ' + a1.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
-  }
-  const pw = Number(c.premWeeks) || 0;
-  const corr = pw && birthTime() != null ? Math.floor(whoAgeDays(now) / 7) : null;
-  const pills = (a ? `<span class="pill">${a}</span>` : '') + (corr != null ? `<span class="pill alt">${corr >= 0 ? corr + ' sem. corrigée' + (corr > 1 ? 's' : '') : 'avant terme'}</span>` : '');
-  const title = on && isNight(on) ? esc(c.babyName) + ' dort' : esc(c.babyName);
-  return `<header class="hdr"><div><div class="date">${date}</div><h1>${title}</h1>${pills ? `<div class="pills">${pills}</div>` : ''}</div>
-    ${lionCorner(now)}<div class="sky" aria-hidden="true">${night ? SKY_MOON : SKY_SUN + SKY_CLOUDS}</div></header>`;
-}
-
 /* Cadran 24 h : chaque événement est placé à son heure d'horloge (0 h en haut). */
 function dial(now, pr, label) {
   const on = ongoing('sleep'), nightMode = !!(on && isNight(on)) || resolvedTheme() === 'night';
@@ -1688,12 +1702,75 @@ function soundMini() {
   return `<section class="mini" aria-label="Son en cours"><span class="ic2">${ico('wave', 20)}</span><span class="m"><b>${esc(sd ? sd.name : 'Son')}</b><span>${A.stopAt ? `arrêt dans <b style="display:inline" data-until-clock="${A.stopAt}">${durClock(A.stopAt - Date.now())}</b>` : 'en boucle'}</span></span><button class="stop" data-act="snd-stop" aria-label="Arrêter le son">${ico('stop', 18)}</button></section>`;
 }
 
+
+/* ---------- v2.4 : en-tête photo, tuiles d'action, journal court ---------- */
+function lastGrowth(key) { const ms = S.events.filter(e => e.type === 'growth' && e[key]); return ms[ms.length - 1] || null; }
+function header() {
+  const c = cfg(), a = ageText(), night = resolvedTheme() === 'night', on = ongoing('sleep'), now = Date.now();
+  const pw = Number(c.premWeeks) || 0;
+  const corr = pw && birthTime() != null ? Math.floor(whoAgeDays(now) / 7) : null;
+  const h = lastGrowth('height'), w = lastGrowth('kg');
+  const side = (v, l) => `<button class="hstat" data-act="add-now" data-type="growth"><b>${v}</b><span>${l}</span></button>`;
+  const photo = c.photo ? `<img src="${c.photo}" alt="Photo de ${esc(c.babyName)}">` : `<span class="ph">${ico('plus', 22)}<small>Photo</small></span>`;
+  const title = on && isNight(on) ? esc(c.babyName) + ' dort' : esc(c.babyName);
+  const sub = [a, corr != null ? (corr >= 0 ? corr + ' sem. corrigée' + (corr > 1 ? 's' : '') : 'avant terme') : ''].filter(Boolean).join(' · ');
+  return `<header class="hdr2">
+    ${side(h ? numFr(h.height, 1).replace(/,0$/, '') + ' cm' : '—', 'Taille')}
+    <div class="pwrap"><button class="photo" data-act="photo" aria-label="${c.photo ? 'Changer la photo' : 'Ajouter une photo'}">${photo}</button>
+      <span class="badge" aria-hidden="true">${night ? SKY_MOON : SKY_SUN}</span>${lionCorner(now)}</div>
+    ${side(w ? numFr(w.kg, 3) + ' kg' : '—', 'Poids')}
+    <div class="hname"><h1>${title}</h1><p>${sub}</p></div>
+    <input type="file" id="photoIn" accept="image/*" hidden></header>`;
+}
+document.addEventListener('change', e => { if (e.target && e.target.id === 'photoIn') setPhoto(e.target.files && e.target.files[0]); });
+async function setPhoto(file) {
+  if (!file) return;
+  try {
+    const url = URL.createObjectURL(file);
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    const S0 = 360, cv = document.createElement('canvas'); cv.width = cv.height = S0;
+    const m = Math.min(img.width, img.height), cx = (img.width - m) / 2, cy = (img.height - m) / 2;
+    cv.getContext('2d').drawImage(img, cx, cy, m, m, 0, 0, S0, S0);
+    URL.revokeObjectURL(url);
+    await saveConfig(Object.assign({}, cfg(), { photo: cv.toDataURL('image/jpeg', 0.82) }));
+    toast('Photo enregistrée');
+  } catch (e) { toast('Impossible de lire cette photo'); }
+}
+function tilesRow(now) {
+  const on = ongoing('sleep'), f = ongoing('feed'), s0 = startOfDay(now);
+  const today = t => S.events.filter(e => e.type === t && e.start >= s0 && e.start <= now).length;
+  const last = t => { const l = S.events.filter(e => e.type === t && e.start <= now); return l[l.length - 1] || null; };
+  const ago = e => e ? 'il y a ' + dur(now - (e.end && e.end <= now ? e.end : e.start)) : 'pas encore';
+  const sl = sleeps().filter(s => s.start <= now), ls = sl[sl.length - 1];
+  const tiles = [
+    { act: 'sleep', cls: 'k-sleep', icon: on ? 'sun' : 'moon', ttl: on ? 'Réveil' : 'Sommeil', sub: on ? 'dort depuis ' + dur(now - on.start) : ls ? 'réveillé' + gx('', 'e') + ' il y a ' + dur(now - (ls.end || now)) : 'pas encore', n: sl.filter(s => s.start >= s0).length },
+    { act: 'bottle', cls: 'k-bottle', icon: 'bottle', ttl: 'Biberon', sub: ago(last('bottle')), n: today('bottle') },
+    { act: 'diaper', cls: 'k-diaper', icon: 'diaper', ttl: 'Couche', sub: ago(last('diaper')), n: today('diaper') },
+    { act: 'feed', cls: 'k-feed', icon: 'drop', ttl: f ? 'Tétée en cours' : 'Tétée', sub: f ? 'depuis ' + dur(now - f.start) : ago(last('feed')), n: today('feed') },
+    { act: 'add-now', type: 'med', cls: 'k-med', icon: 'pill', ttl: 'Traitement', sub: ago(last('med')), n: today('med') },
+    { act: 'more', cls: 'k-note', icon: 'plus', ttl: 'Autre', sub: 'bain, mesure…', n: 0 }
+  ];
+  return `<div class="trow" role="list">${tiles.map(t => `<button class="tcard" role="listitem" data-act="${t.act}"${t.type ? ` data-type="${t.type}"` : ''}>
+      ${t.n ? `<span class="tn ${t.cls}">${t.n}</span>` : ''}<span class="ti ${t.cls}">${ico(t.icon, 26)}</span><b>${t.ttl}</b><small>${t.sub}</small><span class="tp ${t.cls}">${ico(t.icon === 'plus' ? 'plus' : (on && t.act === 'sleep' ? 'sun' : 'plus'), 16)}</span></button>`).join('')}</div>`;
+}
+function recentList(now) {
+  const s0 = startOfDay(now), y0 = s0 - DAY;
+  const evs = S.events.filter(e => e.start >= y0 && e.start <= now).reverse();
+  if (!evs.length) return '';
+  const row = e => { const t = TYPES[e.type] || TYPES.note; return `<li><button class="rowbtn" data-act="edit" data-id="${esc(e.id)}"><span class="ic dot2 k-${e.type}">${ico(TYPE_ICON[e.type] || 'note', 20)}</span><span class="main"><span class="ttl">${evTitle(e)}</span><br><span class="sub">${(() => { const x = evSub(e) || ''; return x.startsWith(hm(e.start)) ? x : hm(e.start) + (x ? ' · ' + x : ''); })()}</span></span>${whoBadge(e.by)}</button></li>`; };
+  const td = evs.filter(e => e.start >= s0).slice(0, 5), yd = evs.filter(e => e.start < s0).slice(0, Math.max(0, 6 - td.length));
+  let h = `<div class="sec-title" style="display:flex;justify-content:space-between;align-items:baseline"><h3>Dernières saisies</h3><button class="link" data-tab="journal">Journal ›</button></div><div class="card recent">`;
+  if (td.length) h += `<p class="rday">Aujourd’hui</p><ul class="list">${td.map(row).join('')}</ul>`;
+  if (yd.length) h += `<p class="rday">Hier</p><ul class="list">${yd.map(row).join('')}</ul>`;
+  return h + '</div>';
+}
+
 function viewHome(now) {
   if (S.mode === 'loading' || (S.mode === 'sync' && !S.loaded)) return header() + '<div class="skel" style="height:340px;border-radius:32px"></div><div class="skel" style="height:70px"></div>';
   const pr = predict(now);
   const learn = pr.P.learning ? `<p class="small faint" style="margin:6px 2px 0">Prédictions basées sur l'âge pour l'instant : elles s'affinent après environ une semaine de suivi.</p>` : '';
   const legend = `<div class="legend" style="justify-content:center;flex-wrap:wrap;margin:-2px 0 12px"><span><i style="background:var(--sleep2)"></i>Nuit</span><span><i style="background:var(--sleep)"></i>Sieste</span><span><i style="background:var(--pred)"></i>Prévu</span><span><i style="background:var(--bottle)"></i>Repas</span><span><i style="background:var(--diaper)"></i>Couche</span></div>`;
-  return header() + healthCards(now) + runningFeed(now) + dialCard(now, pr) + legend + soundMini() + homeTiles(now) + homeActions()
+  return header() + healthCards(now) + runningFeed(now) + (ongoing('sleep') ? '' : tilesRow(now)) + dialCard(now, pr) + legend + soundMini() + (ongoing('sleep') ? `<button class="wakebtn" data-act="sleep">${ico('sun', 22)}Noter le réveil</button>` + tilesRow(now) : '') + recentList(now)
     + (ongoing('sleep') && isNight(ongoing('sleep')) ? '' : `<div class="sec-title"><h3>Planning du jour</h3></div><div class="card">${planList(now, pr)}</div>${learn}`);
 }
 
@@ -2049,7 +2126,7 @@ function viewSettings() {
   h += notifCard();
   h += `<div class="sec-title"><h3>Partage</h3></div><div class="card">${sync}</div>`;
   h += `<div class="sec-title"><h3>Sauvegarde</h3></div><div class="card"><p class="small muted" style="margin-bottom:10px">Télécharge une sauvegarde de toutes les données (fichier .json), ou restaure-en une.</p><div class="row"><button class="btn" data-act="export-file">Télécharger la sauvegarde</button><button class="btn" data-act="import">Restaurer</button></div><button class="btn block" data-act="import-napper" style="margin-top:8px">Importer un export Napper (CSV)</button></div>`;
-  h += `<p class="foot">Petit Dodo v2.3 · DevLabs - A. Giraud<br>Estimations indicatives, elles ne remplacent pas l'avis d'un professionnel de santé.</p>`;
+  h += `<p class="foot">Petit Dodo v2.4 · DevLabs - A. Giraud<br>Estimations indicatives, elles ne remplacent pas l'avis d'un professionnel de santé.</p>`;
   return h;
 }
 
@@ -2302,6 +2379,7 @@ async function act(a, el) {
     case 'notif-test': try { await ntfySend(ncfg().topic, null, null, 'Petit Dodo', 'Ça marche ! Les rappels de Petit Dodo arriveront ici 🎉', 'tada'); toast('Notification envoyée'); } catch (e) { toast('Envoi impossible : vérifie la connexion.'); } break;
     case 'notif-lead': { const v = Number(el.dataset.v); await saveNotifCfg(v ? { nap: true, lead: v } : { nap: false }); break; }
     case 'notif-zymad': { const v = el.dataset.v; await saveNotifCfg(v === 'off' ? { zymad: false } : { zymad: true, zymadAt: v }); break; }
+    case 'photo': { const i = document.getElementById('photoIn'); if (i) i.click(); break; }
     case 'lion': el.classList.remove('hop'); void el.offsetWidth; el.classList.add('hop'); break;
     case 'anim': S.anim = el.dataset.v; try { localStorage.setItem('petitdodo.anim', S.anim); } catch (e) {} S.settingsDirty = false; render(); break;
     case 'theme': S.theme = el.dataset.v; try { localStorage.setItem('petitdodo.theme', S.theme); } catch (e) {} S.settingsDirty = false; render(); break;
