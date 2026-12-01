@@ -2126,7 +2126,7 @@ function viewSettings() {
   h += notifCard();
   h += `<div class="sec-title"><h3>Partage</h3></div><div class="card">${sync}</div>`;
   h += `<div class="sec-title"><h3>Sauvegarde</h3></div><div class="card"><p class="small muted" style="margin-bottom:10px">Télécharge une sauvegarde de toutes les données (fichier .json), ou restaure-en une.</p><div class="row"><button class="btn" data-act="export-file">Télécharger la sauvegarde</button><button class="btn" data-act="import">Restaurer</button></div><button class="btn block" data-act="import-napper" style="margin-top:8px">Importer un export Napper (CSV)</button></div>`;
-  h += `<p class="foot">Petit Dodo v2.4 · DevLabs - A. Giraud<br>Estimations indicatives, elles ne remplacent pas l'avis d'un professionnel de santé.</p>`;
+  h += `<p class="foot">Petit Dodo v2.4.1 · DevLabs - A. Giraud<br>Estimations indicatives, elles ne remplacent pas l'avis d'un professionnel de santé.</p>`;
   return h;
 }
 
@@ -2333,8 +2333,9 @@ async function act(a, el) {
     case 'note': editSheet(blank('note', now), true); break;
     case 'add': addSheet(); break;
     case 'add-type': {
-      closeSheet(); const t = el.dataset.type, ev = blank(t, now - 60 * MIN);
-      if (t === 'sleep' || t === 'feed') ev.end = now - (t === 'sleep' ? 15 : 45) * MIN;
+      closeSheet(); const t = el.dataset.type, ev = blank(t, now);
+      // Heure actuelle par défaut ; pour un dodo ou une tétée déjà fini, on propose une durée qui se termine maintenant
+      if (t === 'sleep' || t === 'feed') { ev.start = now - (t === 'sleep' ? 45 : 15) * MIN; ev.end = now; }
       if (t === 'feed') ev.side = otherSide(lastSide() || 'D');
       if (t === 'bottle') ev.ml = 90;
       withDefaults(ev);
