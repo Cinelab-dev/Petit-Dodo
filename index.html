@@ -417,6 +417,14 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 @keyframes cloudPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
 @keyframes cloudUp{0%{transform:translateY(2px);opacity:.3}50%{opacity:1}100%{transform:translateY(-2px);opacity:.3}}
 
+/* v2.7 vaccins */
+.vaxsel{width:100%;min-height:150px;border-radius:16px;padding:8px;background:var(--surface2);border:1.5px solid var(--border);color:var(--text);font:inherit;font-size:15px}
+.k-vaccine{background:var(--note-soft);color:var(--note)}
+.vgrp{margin-bottom:12px}
+.vhd{display:flex;justify-content:space-between;align-items:baseline;margin:6px 4px 8px}
+.vhd h3{font-size:17px}.vhd span{font-size:13px;font-weight:800;color:var(--muted)}
+.vhd .okc{color:var(--ok)}.vhd .latec{color:var(--hot)}
+.tabs button{font-size:13px}
 /* v2.6 */
 .seg2{display:flex;gap:4px;background:var(--surface2);border-radius:999px;padding:4px;margin:0 0 14px}
 .seg2 button{flex:1;padding:9px 8px;border-radius:999px;font-weight:800;font-size:14px;color:var(--muted)}
@@ -707,7 +715,7 @@ function rebuild() {
   render();
 }
 
-const FIELDS = ['type', 'start', 'end', 'side', 'ml', 'milk', 'kind', 'text', 'night', 'min', 'c', 'notes', 'photo', 'by', 'at'];
+const FIELDS = ['type', 'start', 'end', 'side', 'ml', 'milk', 'kind', 'text', 'night', 'min', 'c', 'notes', 'photo', 'vax', 'by', 'at'];
 const MFIELDS = ['start', 'kg', 'height', 'head', 'by', 'at'];
 // Les mesures de croissance vivent dans leur propre collection : tout l'historique reste visible.
 async function putMeasure(ev) {
@@ -1502,7 +1510,8 @@ const TYPES = {
   growth: { em: '⚖️', name: 'Mesure', cls: 'c-growth' },
   temp: { em: '🌡️', name: 'Température', cls: 'c-temp' },
   visit: { em: '🩺', name: 'Rendez-vous', cls: 'c-visit' },
-  milestone: { em: '⭐', name: 'Étape', cls: 'c-note' }
+  milestone: { em: '⭐', name: 'Étape', cls: 'c-note' },
+  vaccine: { em: '💉', name: 'Vaccin', cls: 'c-visit' }
 };
 const numFr = (v, d) => Number(v).toLocaleString('fr-FR', { minimumFractionDigits: d === undefined ? 0 : d, maximumFractionDigits: d === undefined ? 3 : d });
 function growthParts(e) {
@@ -1635,6 +1644,77 @@ function planList(now, pr) {
     return `<li class="${r.pred ? 'pred' : 'done'}">${r.id ? `<button class="rowbtn" data-act="edit" data-id="${esc(r.id)}">${inner}</button>` : inner}</li>`;
   }).join('')}</ul>`;
 }
+
+/* ---------- v2.7 : vaccins (calendrier vaccinal français 2026, nourrissons) ---------- */
+// m = âge en mois (âge réel, même pour un prématuré). ob = obligatoire.
+const VAX = [
+  { id: 'vrs', m: 0, name: 'VRS (bronchiolite) – Beyfortus', ob: false, note: 'à la maternité, sauf si maman vaccinée pendant la grossesse' },
+  { id: 'hexa1', m: 2, name: 'Hexavalent (DTPCa-Hib-Hépatite B) – 1re dose', ob: true },
+  { id: 'pneumo1', m: 2, name: 'Pneumocoque – 1re dose', ob: true },
+  { id: 'rota1', m: 2, name: 'Rotavirus – 1re dose (par la bouche)', ob: false },
+  { id: 'menb1', m: 3, name: 'Méningocoque B – 1re dose', ob: true },
+  { id: 'rota2', m: 3, name: 'Rotavirus – 2e dose', ob: false },
+  { id: 'hexa2', m: 4, name: 'Hexavalent (DTPCa-Hib-Hépatite B) – 2e dose', ob: true },
+  { id: 'pneumo2', m: 4, name: 'Pneumocoque – 2e dose', ob: true },
+  { id: 'rota3', m: 4, name: 'Rotavirus – 3e dose (si RotaTeq)', ob: false },
+  { id: 'menb2', m: 5, name: 'Méningocoque B – 2e dose', ob: true },
+  { id: 'acwy1', m: 6, name: 'Méningocoques ACWY – 1re dose', ob: true },
+  { id: 'hexa3', m: 11, name: 'Hexavalent (DTPCa-Hib-Hépatite B) – rappel', ob: true },
+  { id: 'pneumo3', m: 11, name: 'Pneumocoque – rappel', ob: true },
+  { id: 'menb3', m: 12, name: 'Méningocoque B – rappel', ob: true },
+  { id: 'acwy2', m: 12, name: 'Méningocoques ACWY – rappel', ob: true },
+  { id: 'ror1', m: 12, name: 'ROR (rougeole, oreillons, rubéole) – 1re dose', ob: true },
+  { id: 'ror2', m: 16, name: 'ROR – 2e dose (entre 16 et 18 mois)', ob: true },
+  { id: 'dtpca6', m: 72, name: 'DTPCa – rappel des 6 ans', ob: false }
+];
+const vaxById = id => VAX.find(v => v.id === id);
+const ageLabel = m => m === 0 ? 'Naissance' : m === 16 ? '16-18 mois' : m === 72 ? '6 ans' : m + ' mois';
+function vaxDue(m) { const b = cfg().birth; if (!b) return null; const d = new Date(b + 'T09:00'); d.setMonth(d.getMonth() + m); return d.getTime(); }
+function vaxDone() { const map = {}; for (const e of S.events) if (e.type === 'vaccine' && Array.isArray(e.vax)) for (const id of e.vax) if (!map[id] || e.start < map[id]) map[id] = e.start; return map; }
+function vaxGroups() { const g = new Map(); for (const v of VAX) { if (!g.has(v.m)) g.set(v.m, []); g.get(v.m).push(v); } return g; }
+function vaxSelect(sel) {
+  const done = vaxDone();
+  let o = '';
+  for (const [m, list] of vaxGroups()) {
+    o += `<optgroup label="${ageLabel(m)}">` + list.map(v => `<option value="${v.id}"${sel.includes(v.id) ? ' selected' : ''}>${esc(v.name)}${done[v.id] && !sel.includes(v.id) ? ' ✓' : ''}</option>`).join('') + '</optgroup>';
+  }
+  return `<select name="vax" multiple size="7" class="vaxsel">${o}</select>`;
+}
+function vaxFields(ev) {
+  const sel = Array.isArray(ev.vax) ? ev.vax : [];
+  let b = field('Date et heure', `<input type="datetime-local" name="start" value="${toInput(ev.start)}" required>`);
+  b += field('Vaccins faits (tu peux en choisir plusieurs)', vaxSelect(sel));
+  b += `<p class="hint">Sur iPhone, touche la liste, coche chaque vaccin, puis « OK ». Les vaccins déjà notés ont un ✓.</p>`;
+  b += field('Notes (n° de lot, réaction…)', `<textarea name="notes" maxlength="500" placeholder="ex. Un peu de fièvre le soir">${esc(ev.notes || '')}</textarea>`);
+  return b;
+}
+function nextVaxGroup(now) {
+  const done = vaxDone();
+  for (const [m, list] of vaxGroups()) {
+    const todo = list.filter(v => !done[v.id] && v.id !== 'vrs');
+    if (todo.length && m > 0) return { m, todo, due: vaxDue(m) };
+  }
+  return null;
+}
+function vaxCard(now) {
+  const n = nextVaxGroup(now); if (!n || n.due == null) return '';
+  const days = Math.round((n.due - now) / DAY);
+  if (days > 14) return '';
+  const when = days > 1 ? `dans ${days} jours (${new Date(n.due).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })})` : days >= -1 ? 'en ce moment' : `prévus depuis le ${new Date(n.due).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}`;
+  return `<button class="card upcoming" data-act="vax-new" data-m="${n.m}" style="width:100%;text-align:left"><span class="ic">💉</span><span><span class="small muted" style="display:block;font-weight:700">Vaccins des ${ageLabel(n.m)} · ${when}</span><b>${n.todo.map(v => esc(v.name.split(' – ')[0])).join(', ')}</b><span class="small muted" style="display:block">Touche pour les noter une fois faits</span></span></button>`;
+}
+function viewVaccines(now) {
+  const done = vaxDone();
+  let h = `<p class="small muted" style="margin:0 2px 12px">Calendrier vaccinal 2026 des nourrissons (France). Les dates suivent l’âge réel, même pour un bébé né avant terme. Ton médecin peut adapter.</p>`;
+  for (const [m, list] of vaxGroups()) {
+    const due = vaxDue(m), allDone = list.every(v => done[v.id]), late = !allDone && due != null && now > due + 30 * DAY && m > 0;
+    h += `<div class="vgrp"><div class="vhd"><h3>${ageLabel(m)}</h3><span class="${allDone ? 'okc' : late ? 'latec' : ''}">${allDone ? '✓ fait' : due != null ? (m === 0 ? '' : new Date(due).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })) : ''}</span></div><div class="card"><ul class="list">`;
+    h += list.map(v => `<li><span class="ic" style="background:${done[v.id] ? 'var(--diaper-soft)' : 'var(--surface2)'}">${done[v.id] ? '✓' : '💉'}</span><span class="main"><span class="ttl">${esc(v.name)}</span><br><span class="sub">${done[v.id] ? 'fait le ' + new Date(done[v.id]).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : (v.ob ? 'obligatoire' : 'recommandé') + (v.note ? ' · ' + v.note : '')}</span></span></li>`).join('');
+    h += `</ul>${allDone ? '' : `<button class="btn block" data-act="vax-new" data-m="${m}" style="margin-top:10px">Noter les vaccins ${m === 0 ? 'de naissance' : 'des ' + ageLabel(m)}</button>`}</div></div>`;
+  }
+  return h + `<p class="small faint" style="margin:8px 2px">Source : calendrier des vaccinations 2026, ministère de la Santé / Santé publique France.</p>`;
+}
+
 function healthCards(now) {
   let h = '';
   const fever = S.events.filter(e => e.type === 'temp' && e.c >= 38 && now - e.start < 12 * HR && e.start <= now).pop();
@@ -1646,6 +1726,7 @@ function healthCards(now) {
   if (next) {
     h += `<button class="card upcoming" data-act="edit" data-id="${esc(next.id)}" style="width:100%;text-align:left"><span class="ic">🩺</span><span><span class="small muted" style="display:block;font-weight:700">Prochain rendez-vous</span><b>${esc(next.text || 'Rendez-vous')}</b> · ${cap(new Date(next.start).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }))} à ${hm(next.start)}</span></button>`;
   }
+  h += vaxCard(now);
   return h;
 }
 /* ---------- v2.1 : icônes, cadran 24 h, accueil ---------- */
@@ -1656,6 +1737,7 @@ const ICONS = {
   drop: '<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>',
   diaper: '<path d="M3 7h18v3a9 9 0 0 1-18 0V7z"/><path d="M8 7v3M16 7v3"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  syringe: '<path d="M17 3l4 4M19 5l-9.5 9.5M15 7l2 2M8.5 11.5l4 4M6 14l4 4-3 1-2-2zM5 19l-2 2"/>',
   star: '<path d="M12 3.5l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/>',
   pill: '<rect x="3" y="9" width="18" height="6" rx="3" transform="rotate(-35 12 12)"/><path d="M9.5 8.5l5 7"/>',
   stop: '<rect x="7" y="7" width="10" height="10" rx="2"/>',
@@ -1667,7 +1749,7 @@ const ICONS = {
   visit: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18M12 13v5M9.5 15.5h5"/>'
 };
 const ico = (n, s) => `<svg width="${s || 22}" height="${s || 22}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
-const TYPE_ICON = { milestone: 'star', sleep: 'moon', feed: 'drop', bottle: 'bottle', diaper: 'diaper', note: 'note', bath: 'bath', med: 'pill', growth: 'scale', temp: 'thermo', visit: 'visit' };
+const TYPE_ICON = { vaccine: 'syringe', milestone: 'star', sleep: 'moon', feed: 'drop', bottle: 'bottle', diaper: 'diaper', note: 'note', bath: 'bath', med: 'pill', growth: 'scale', temp: 'thermo', visit: 'visit' };
 const cap1 = x => x ? x.charAt(0).toUpperCase() + x.slice(1) : x;
 
 /* Cadran 24 h : chaque événement est placé à son heure d'horloge (0 h en haut). */
@@ -1860,6 +1942,7 @@ function evTitle(e) {
   if (e.type === 'med') return 'Traitement';
   if (e.type === 'growth') return 'Mesure';
   if (e.type === 'temp') return 'Température · ' + numFr(e.c, 1) + ' °C';
+  if (e.type === 'vaccine') { const n = Array.isArray(e.vax) ? e.vax.length : 0; return n > 1 ? n + ' vaccins' : 'Vaccin'; }
   if (e.type === 'milestone') return msEmoji(e.text) + ' ' + esc(e.text || 'Étape') + (e.photo ? ' 📷' : '');
   if (e.type === 'visit') return (e.start > Date.now() ? 'Rendez-vous à venir' : 'Rendez-vous') + (e.text ? ' · ' + esc(e.text) : '');
   return 'Note';
@@ -1871,6 +1954,7 @@ function evSub(e) {
   if (e.type === 'growth') return growthParts(e).join(' · ');
   if (e.type === 'visit') return (e.start > Date.now() ? cap(new Date(e.start).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })) + ' · ' : '') + esc((e.notes || '').slice(0, 80));
   if (e.type === 'temp') return e.c >= 38 ? 'Fièvre' : '';
+  if (e.type === 'vaccine') return esc((Array.isArray(e.vax) ? e.vax : []).map(id => { const v = vaxById(id); return v ? v.name.split(' – ')[0].replace(/ \(.*\)/, '') : id; }).join(', '));
   if (e.type === 'milestone') return esc((e.notes || ageAt(e.start) || '').slice(0, 90));
   return '';
 }
@@ -2122,7 +2206,7 @@ function chart(days) {
 }
 function statsTabs() {
   const b = (v, l) => `<button data-act="stats-tab" data-v="${v}" aria-pressed="${S.statsTab === v}">${l}</button>`;
-  return `<div class="tabs" role="tablist">${b('sleep', '7 jours')}${b('trends', 'Tendances')}${b('growth', 'Croissance')}</div><button class="btn block reportbtn" data-act="report">📄 Rapport PDF pour le pédiatre</button>`;
+  return `<div class="tabs" role="tablist">${b('sleep', '7 jours')}${b('trends', 'Tendances')}${b('growth', 'Croissance')}${b('vax', 'Vaccins')}</div><button class="btn block reportbtn" data-act="report">📄 Rapport PDF pour le pédiatre</button>`;
 }
 function lineChart(pts, dec, label, metric) {
   const W = 320, H = 190, pl = 38, pr = metric ? 26 : 12, pt = 14, pb = 26;
@@ -2190,6 +2274,7 @@ function viewGrowth(now) {
 }
 function viewStats(now) {
   if (S.statsTab === 'growth') return viewGrowth(now);
+  if (S.statsTab === 'vax') return `<div class="top"><h1>Statistiques</h1></div>` + statsTabs() + viewVaccines(now);
   if (S.statsTab === 'trends') return `<div class="top"><h1>Statistiques</h1></div>` + statsTabs() + viewTrends(now);
   const t0 = startOfDay(now), days = [];
   for (let i = 6; i >= 0; i--) days.push(dayStats(t0 - i * DAY, now));
@@ -2396,7 +2481,7 @@ function viewSettings() {
   h += shortcutsCard();
   h += `<div class="sec-title"><h3>Partage</h3></div><div class="card">${sync}</div>`;
   h += `<div class="sec-title"><h3>Sauvegarde</h3></div><div class="card"><p class="small muted" style="margin-bottom:10px">Télécharge une sauvegarde de toutes les données (fichier .json), ou restaure-en une.</p><div class="row"><button class="btn" data-act="export-file">Télécharger la sauvegarde</button><button class="btn" data-act="import">Restaurer</button></div><button class="btn block" data-act="import-napper" style="margin-top:8px">Importer export CSV</button></div>`;
-  h += `<p class="foot">Petit Dodo v2.6.1 · DevLabs - A. Giraud<br>Estimations indicatives, elles ne remplacent pas l'avis d'un professionnel de santé.</p>`;
+  h += `<p class="foot">Petit Dodo v2.7 · DevLabs - A. Giraud<br>Estimations indicatives, elles ne remplacent pas l'avis d'un professionnel de santé.</p>`;
   return h;
 }
 
@@ -2474,6 +2559,8 @@ function editSheet(ev, isNew) {
     b += field('Avec qui / où', `<input name="text" maxlength="80" value="${esc(ev.text || '')}" autocomplete="off">`);
     b += field('Notes (motif, questions, compte rendu)', `<textarea name="notes" maxlength="1000" placeholder="ex. Vaccins 2 mois, questions sur les reflux…">${esc(ev.notes || '')}</textarea>`);
     b += `<p class="hint">Tu peux aussi noter un rendez-vous à venir : il s'affichera sur l'accueil.</p>`;
+  } else if (t === 'vaccine') {
+    b += vaxFields(ev);
   } else if (t === 'milestone') {
     b += milestoneFields(ev);
   } else if (t === 'growth') {
@@ -2486,7 +2573,7 @@ function editSheet(ev, isNew) {
     b += field('Heure', `<input type="datetime-local" name="start" value="${toInput(ev.start)}" required>`);
     b += field('Note', `<textarea name="text" maxlength="500" placeholder="ex. 3 gouttes de vitamine D, rot difficile…">${esc(ev.text || '')}</textarea>`);
   }
-  const ttl = { milestone: 'Étape', sleep: 'Dodo', feed: 'Tétée', bottle: 'Biberon', diaper: 'Couche', note: 'Note', bath: 'Bain', med: 'Traitement', growth: 'Mesure', temp: 'Température', visit: 'Rendez-vous' }[t];
+  const ttl = { vaccine: 'Vaccins', milestone: 'Étape', sleep: 'Dodo', feed: 'Tétée', bottle: 'Biberon', diaper: 'Couche', note: 'Note', bath: 'Bain', med: 'Traitement', growth: 'Mesure', temp: 'Température', visit: 'Rendez-vous' }[t];
   openSheet(`<h2>${isNew ? 'Ajouter : ' + ttl.toLowerCase() : ttl}</h2><form id="evf" novalidate>${b}<p class="err" id="everr" role="alert"></p>
     <div class="row"><button type="submit" class="btn primary">Enregistrer</button>${isNew ? '' : '<button type="button" class="btn danger" id="evdel">Supprimer</button>'}</div></form>`, el => {
     const form = el.querySelector('#evf');
@@ -2532,6 +2619,7 @@ function editSheet(ev, isNew) {
         if (out.height && (out.height < 20 || out.height > 130)) { err.textContent = 'Taille en centimètres, par exemple 52.'; return; }
         if (out.head && (out.head < 20 || out.head > 60)) { err.textContent = 'Périmètre crânien en centimètres, par exemple 36.'; return; }
       }
+      if (t === 'vaccine') { out.vax = fd.getAll('vax').map(String); if (!out.vax.length) { err.textContent = 'Choisis au moins un vaccin dans la liste.'; return; } out.notes = String(fd.get('notes') || '').trim(); }
       if (t === 'milestone') {
         out.text = String(fd.get('text') || '').trim(); out.notes = String(fd.get('notes') || '').trim();
         if (!out.text) { err.textContent = 'Indique l’étape.'; return; }
@@ -2566,11 +2654,11 @@ function diaperSheet() {
 }
 function addSheet() {
   const b = (t, l) => `<button data-act="add-type" data-type="${t}"><span class="em">${TYPES[t].em}</span>${l}</button>`;
-  openSheet(`<h2>Ajouter un événement</h2><div class="bigchoice">${b('sleep', 'Dodo')}${b('feed', 'Tétée')}${b('bottle', 'Biberon')}${b('diaper', 'Couche')}${b('bath', 'Bain')}${b('med', 'Traitement')}${b('growth', 'Mesure')}${b('temp', 'Température')}${b('visit', 'Rendez-vous')}${b('milestone', 'Étape')}${b('note', 'Note')}</div>`);
+  openSheet(`<h2>Ajouter un événement</h2><div class="bigchoice">${b('sleep', 'Dodo')}${b('feed', 'Tétée')}${b('bottle', 'Biberon')}${b('diaper', 'Couche')}${b('bath', 'Bain')}${b('med', 'Traitement')}${b('growth', 'Mesure')}${b('temp', 'Température')}${b('visit', 'Rendez-vous')}${b('vaccine', 'Vaccin')}${b('milestone', 'Étape')}${b('note', 'Note')}</div>`);
 }
 function moreSheet() {
   const b = (t, l) => `<button data-act="add-now" data-type="${t}"><span class="em">${TYPES[t].em}</span>${l}</button>`;
-  openSheet(`<h2>Noter…</h2><div class="bigchoice">${b('bath', 'Bain')}${b('med', 'Traitement')}${b('temp', 'Température')}${b('growth', 'Mesure')}${b('visit', 'Rendez-vous')}${b('milestone', 'Étape')}${b('note', 'Note')}</div>`);
+  openSheet(`<h2>Noter…</h2><div class="bigchoice">${b('bath', 'Bain')}${b('med', 'Traitement')}${b('temp', 'Température')}${b('growth', 'Mesure')}${b('visit', 'Rendez-vous')}${b('vaccine', 'Vaccin')}${b('milestone', 'Étape')}${b('note', 'Note')}</div>`);
 }
 function withDefaults(ev) {
   if (ev.type === 'bath') ev.min = 10;
@@ -2657,6 +2745,7 @@ async function act(a, el) {
     }
     case 'more': moreSheet(); break;
     case 'add-now': closeSheet(); editSheet(withDefaults(blank(el.dataset.type, now)), true); break;
+    case 'vax-new': { const done = vaxDone(), m = Number(el.dataset.m); const ev = blank('vaccine', now); ev.vax = VAX.filter(v => v.m === m && !done[v.id]).map(v => v.id); editSheet(ev, true); break; }
     case 'ms-new': editSheet(Object.assign(blank('milestone', now), { text: el.dataset.t || '' }), true); break;
     case 'jtab': S.jtab = el.dataset.v; render(); break;
     case 'trend-n': S.trendN = Number(el.dataset.v); render(); break;
